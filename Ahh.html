@@ -1,0 +1,452 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#020511">
+<title>For Stayesh ♡</title>
+
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #020511;
+  font-family: Georgia, serif;
+}
+
+#intro {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #020511;
+  transition: opacity 1.5s ease;
+}
+
+.ball {
+  font-size: 88px;
+  cursor: pointer;
+  filter:
+    hue-rotate(155deg)
+    drop-shadow(0 0 15px #168bff)
+    drop-shadow(0 0 35px #126aff);
+  animation: floating 2.5s ease-in-out infinite;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hint {
+  color: #8bcaff;
+  margin-top: 30px;
+  font: 10px Arial, sans-serif;
+  letter-spacing: 5px;
+  text-shadow: 0 0 15px #168bff;
+  animation: hintGlow 2s infinite alternate;
+}
+
+@keyframes floating {
+  0%,100% { transform: translateY(0) rotate(-8deg); }
+  50% { transform: translateY(-18px) rotate(8deg); }
+}
+
+@keyframes hintGlow {
+  to { opacity: .4; }
+}
+
+#world {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 15% 20%, #2455b7 0%, transparent 48%),
+    radial-gradient(ellipse at 85% 75%, #55218c 0%, transparent 50%),
+    radial-gradient(ellipse at 50% 50%, #102d70 0%, transparent 75%),
+    linear-gradient(145deg, #030c24, #10275c 50%, #160b37);
+}
+
+#world::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center,
+    transparent 20%, rgba(0,0,20,.35) 100%);
+}
+
+canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.footer {
+  position: absolute;
+  z-index: 1;
+  bottom: max(42px, env(safe-area-inset-bottom));
+  width: 100%;
+  padding: 0 20px;
+  text-align: center;
+  color: #b6e2ff;
+  font-size: clamp(13px, 3.8vw, 18px);
+  line-height: 1.8;
+  letter-spacing: .5px;
+  text-shadow:
+    0 0 5px #fff,
+    0 0 12px #55baff,
+    0 0 25px #168bff,
+    0 0 40px #624dff;
+  animation: footerGlow 2.5s infinite alternate;
+}
+
+@keyframes footerGlow {
+  from { opacity: .7; }
+  to { opacity: 1; }
+}
+
+</style>
+</head>
+
+<body>
+
+<div id="intro">
+  <div class="ball" id="ball">🏐</div>
+  <div class="hint">TOUCH THE BALL</div>
+</div>
+
+<div id="world">
+
+  <div class="footer">
+    Somewhere in this universe,<br>
+    you're my favorite star
+  </div>
+
+  <canvas id="canvas"></canvas>
+
+</div>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const intro = document.getElementById("intro");
+const ball = document.getElementById("ball");
+
+let w, h, dpr;
+let started = false;
+let startTime = 0;
+let lastTime = 0;
+let stars = [];
+
+const phrases = [
+  "I love you",
+  "You're so beautiful",
+  "I love you ♡",
+  "You're so beautiful"
+];
+
+const positions = [
+  [.14,.18],
+  [.83,.19],
+  [.50,.22],
+  [.15,.52],
+  [.85,.51],
+  [.27,.78],
+  [.73,.78]
+];
+
+function resize() {
+  w = window.innerWidth;
+  h = window.innerHeight;
+
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+
+  canvas.style.width = w + "px";
+  canvas.style.height = h + "px";
+
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+
+  if (!started) {
+    ctx.fillStyle = "#020511";
+    ctx.fillRect(0,0,w,h);
+  }
+}
+
+window.addEventListener("resize", resize);
+resize();
+
+function createStars() {
+  stars = positions.map((p,i) => ({
+    baseX: p[0],
+    baseY: p[1],
+    x: w*p[0],
+    y: h*p[1],
+    radius: Math.min(w,h)*(.027 + Math.random()*.009),
+    phase: Math.random()*Math.PI*2,
+    speed: .00035 + Math.random()*.00015,
+    delay: i*650,
+    angle: Math.random()*Math.PI,
+    brightness: 0
+  }));
+}
+
+function starPath(x,y,r,angle=0) {
+  ctx.beginPath();
+
+  for(let i=0;i<10;i++) {
+    const a = angle - Math.PI/2 + i*Math.PI/5;
+    const radius = i%2===0 ? r : r*.43;
+
+    const px = x + Math.cos(a)*radius;
+    const py = y + Math.sin(a)*radius;
+
+    if(i===0) ctx.moveTo(px,py);
+    else ctx.lineTo(px,py);
+  }
+
+  ctx.closePath();
+}
+
+function eraseAround(x,y,r) {
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-out";
+
+  const size = r*3.1;
+
+  const gradient = ctx.createRadialGradient(
+    x,y,r*.15,
+    x,y,size
+  );
+
+  gradient.addColorStop(0,"rgba(0,0,0,1)");
+  gradient.addColorStop(.35,"rgba(0,0,0,1)");
+  gradient.addColorStop(.65,"rgba(0,0,0,.8)");
+  gradient.addColorStop(1,"rgba(0,0,0,0)");
+
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.arc(x,y,size,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawSmallStar(star,time,dt) {
+  const elapsed = time-startTime-star.delay;
+
+  if(elapsed<0) return;
+
+  const appearance = Math.min(elapsed/1200,1);
+  const ease = 1-Math.pow(1-appearance,3);
+
+  const t = elapsed*star.speed+star.phase;
+
+  star.x = w*star.baseX + Math.sin(t)*16;
+  star.y = h*star.baseY + Math.cos(t*.8)*19;
+
+  star.angle += dt*.00022;
+
+  const radius = star.radius*ease;
+
+  eraseAround(star.x,star.y,radius);
+
+  const finalGlow = Math.min(elapsed/7000,1);
+
+  ctx.save();
+
+  ctx.shadowColor = "#48adff";
+  ctx.shadowBlur = 12 + finalGlow*45;
+
+  starPath(star.x,star.y,radius,star.angle);
+
+  const gradient = ctx.createLinearGradient(
+    star.x-radius,star.y-radius,
+    star.x+radius,star.y+radius
+  );
+
+  gradient.addColorStop(0,"#dff5ff");
+  gradient.addColorStop(.5,"#55baff");
+  gradient.addColorStop(1,"#167aff");
+
+  ctx.fillStyle = gradient;
+  ctx.fill();
+
+  ctx.strokeStyle = "#e1f6ff";
+  ctx.lineWidth = 1.2 + finalGlow;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+// LARGE STAR MADE OF TEXT
+
+function drawTextStar(time) {
+  const elapsed = time-startTime-3500;
+
+  if(elapsed<0) return;
+
+  const progress = Math.min(elapsed/2200,1);
+  const ease = 1-Math.pow(1-progress,3);
+
+  const radius = Math.min(w,h)*.205*ease;
+
+  const cx = w*.5;
+  const cy = h*.43;
+
+  if(radius<2) return;
+
+  ctx.save();
+
+  // Star silhouette
+  starPath(cx,cy,radius);
+
+  ctx.save();
+  ctx.shadowColor = "#168bff";
+  ctx.shadowBlur = 18 + progress*55;
+  ctx.strokeStyle = "#75caff";
+  ctx.lineWidth = 1.4 + progress*1.5;
+  ctx.stroke();
+  ctx.restore();
+
+  // Text inside the large star
+  ctx.clip();
+
+  const fontSize = Math.max(6,Math.min(w,h)*.021);
+  const lineHeight = fontSize*1.55;
+
+  ctx.font = `bold ${fontSize}px Georgia`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+
+  const textWidth = ctx.measureText(
+    "I love you ♡   You're so beautiful"
+  ).width;
+
+  const offset = (time*.018)%textWidth;
+
+  for(let y=cy-radius;y<=cy+radius;y+=lineHeight) {
+
+    const row = Math.round((y-cy)/lineHeight);
+
+    const phrase = row%2===0
+      ? "I love you ♡   You're so beautiful   "
+      : "You're so beautiful   I love you ♡   ";
+
+    ctx.fillStyle = "#8bcfff";
+    ctx.shadowColor = "#168bff";
+    ctx.shadowBlur = 5+progress*24;
+
+    for(let x=cx-radius*2-textWidth;x<cx+radius*2;x+=textWidth) {
+      ctx.fillText(phrase,x-offset,y);
+    }
+  }
+
+  ctx.restore();
+
+  // Bright outer star outline
+  ctx.save();
+
+  const brightness = progress;
+
+  ctx.shadowColor = "#45b7ff";
+  ctx.shadowBlur = 20+brightness*65;
+
+  starPath(cx,cy,radius);
+
+  ctx.strokeStyle = "#a7deff";
+  ctx.lineWidth = 1.5+brightness*2;
+  ctx.stroke();
+
+  // Center light
+  const glow = ctx.createRadialGradient(
+    cx,cy,1,
+    cx,cy,radius*.7
+  );
+
+  glow.addColorStop(0,`rgba(120,195,255,${.10+brightness*.17})`);
+  glow.addColorStop(1,"rgba(0,0,0,0)");
+
+  ctx.fillStyle = glow;
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function animate(time) {
+  const dt = lastTime
+    ? Math.min(time-lastTime,40)
+    : 16;
+
+  lastTime = time;
+
+  if(started) {
+
+    stars.forEach(star => {
+      drawSmallStar(star,time,dt);
+    });
+
+    drawTextStar(time);
+  }
+
+  requestAnimationFrame(animate);
+}
+
+requestAnimationFrame(animate);
+
+function startLove() {
+  if(started) return;
+
+  started = true;
+  startTime = performance.now();
+
+  const rect = ball.getBoundingClientRect();
+
+  ball.style.position = "fixed";
+  ball.style.left = rect.left+"px";
+  ball.style.top = rect.top+"px";
+  ball.style.animation = "none";
+  ball.style.transition =
+    "transform 1.2s cubic-bezier(.2,.8,.2,1), opacity 1s";
+
+  requestAnimationFrame(() => {
+    ball.style.transform =
+      `translate(${w*.65}px,${-h*.75}px) rotate(720deg) scale(.25)`;
+    ball.style.opacity = "0";
+  });
+
+  setTimeout(() => {
+    intro.style.opacity = "0";
+
+    setTimeout(() => {
+      intro.style.display = "none";
+    },1500);
+
+    resize();
+    createStars();
+
+    ctx.fillStyle = "#020511";
+    ctx.fillRect(0,0,w,h);
+
+  },900);
+}
+
+ball.addEventListener("click",startLove);
+
+</script>
+
+</body>
+</html>
